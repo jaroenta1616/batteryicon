@@ -12,23 +12,14 @@ void notifyState(){visible=!hidden;android.service.quicksettings.TileService.req
 public void onDestroy(){running=false;visible=false;android.service.quicksettings.TileService.requestListeningState(this,new ComponentName(this,LanternTile.class));if(registered)unregisterReceiver(receiver);if(icon!=null&&icon.isAttachedToWindow())wm.removeView(icon);super.onDestroy();}
 static class Lantern extends View {
 int percent=0; boolean charging=false; Paint p=new Paint(3);
-Lantern(Context c){super(c);}
+Bitmap[] images=Mascot.load(); Lantern(Context c){super(c);}
 void color(int c){p.setShader(null);p.setStyle(Paint.Style.FILL);p.setColor(c);}
 void line(Canvas c,float x,float y,float xx,float yy,int col,float w){color(col);p.setStrokeWidth(w);p.setStrokeCap(Paint.Cap.ROUND);c.drawLine(x,y,xx,yy,p);}
 protected void onDraw(Canvas c){super.onDraw(c);c.save();c.scale(getWidth()/66f,getHeight()/108f); if(getContext().getSharedPreferences("lantern",0).getBoolean("swing",false)){c.rotate((float)Math.sin(android.os.SystemClock.uptimeMillis()/850.0)*2,33,0);if(isShown())postInvalidateDelayed(100);}
-int gold=0xffe9b85c, dark=0xff85501e;
-line(c,33,0,33,18,dark,2);line(c,32,0,32,18,gold,0.8f);
-int bright=Color.rgb(155+percent,32+percent/3,36+percent/5);
-if(charging){color(0x33ffbc45);c.drawOval(2,15,64,82,p);}
-color(0xff781725);p.setShader(new RadialGradient(27,39,34,new int[]{bright,0xffad2032,0xff681322},null,Shader.TileMode.CLAMP));c.drawOval(5,20,61,78,p);p.setShader(null);
-color(gold);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(.85f);c.drawOval(5,20,61,78,p);
-for(int w=12;w<=44;w+=16){p.setColor(0x99ffcf78);c.drawOval(33-w/2f,20,33+w/2f,78,p);}
-color(dark);c.drawRoundRect(19,16,47,24,3,3,p);c.drawRoundRect(20,74,46,81,3,3,p);
-color(gold);c.drawRoundRect(20,16,46,20,2,2,p);c.drawRoundRect(21,76,45,79,2,2,p);
-color(0xff821b29);c.drawRoundRect(10,38,56,61,9,9,p);
-color(gold);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(.7f);c.drawRoundRect(10,38,56,61,9,9,p);
-color(0xfffff0bb);p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));p.setTextSize(16);p.setTextAlign(Paint.Align.CENTER);c.drawText(percent+"%",33,55,p);
-line(c,33,81,33,88,gold,1.6f);color(gold);c.drawCircle(33,89,3,p);for(int i=-3;i<=3;i++)line(c,33+i*.8f,91,33+i*1.6f,103, i%2==0?gold:0xffc44b32,1.1f);
-if(charging){color(0xffffe49a);p.setTextSize(10);c.drawText("⚡",33,35,p);}c.restore();}
+int index=charging?4:percent>=80?0:percent>=50?1:percent>=20?2:3;
+Bitmap b=images[index];line(c,33,0,33,9,0xffd7aa55,1.3f);
+if(charging){color(0x55ffcc55);p.setShader(new RadialGradient(33,44,32,0x88ffcc55,0x00ffcc55,Shader.TileMode.CLAMP));c.drawCircle(33,44,32,p);p.setShader(null);}
+if(b!=null){float w=62,h=78;float scale=Math.min(w/b.getWidth(),h/b.getHeight());w=b.getWidth()*scale;h=b.getHeight()*scale;color(Color.WHITE);p.setFilterBitmap(true);float light=charging?1f:.38f+.62f*percent/100f;p.setColorFilter(new LightingColorFilter(Color.rgb((int)(255*light),(int)(255*light),(int)(255*light)),0));c.drawBitmap(b,null,new RectF(33-w/2,9,33+w/2,9+h),p);p.setColorFilter(null);}
+color(0xff861f2e);c.drawRoundRect(12,85,54,104,8,8,p);color(0xffffe5a0);p.setTypeface(Typeface.DEFAULT_BOLD);p.setTextSize(14);p.setTextAlign(Paint.Align.CENTER);c.drawText(percent+"%",33,99,p);c.restore();}
 }
 }
