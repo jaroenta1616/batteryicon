@@ -776,6 +776,11 @@ public class MainActivity extends Activity {
     option(Ui.t(this, "ซ่อนชั่วคราว", "Timed hide"), "menuHide", true);
     option(Ui.t(this, "นาฬิกาจับเวลา", "Stopwatch"), "menuWatch", true);
     option(Ui.t(this, "ปฏิทิน", "Calendar"), "menuCalendar", true);
+    option(tr("ใช้ปฏิทินในโคมจิ๋ว", "Use built-in calendar"), "localCalendar", false);
+    info(
+        tr(
+            "เปิดตัวเลือกนี้หากแตะปฏิทินแล้วแอปของเครื่องไม่เปิด",
+            "Turn this on if your device calendar does not open."));
     option(Ui.t(this, "ความสว่าง", "Brightness"), "menuBrightness", true);
     option(Ui.t(this, "รายการสิ่งที่ต้องทำ", "Tasks"), "menuTodo", true);
     option(Ui.t(this, "โน้ต", "Notes"), "menuNotes", true);

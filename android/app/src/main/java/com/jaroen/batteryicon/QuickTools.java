@@ -229,8 +229,7 @@ public class QuickTools {
               });
         };
       case "Calendar":
-        return () ->
-            launch(new Intent(Intent.ACTION_VIEW, android.provider.CalendarContract.CONTENT_URI));
+        return () -> CalendarShortcut.open(this);
       case "Brightness":
         return () -> launch(new Intent(android.provider.Settings.ACTION_DISPLAY_SETTINGS));
       case "Notes":
