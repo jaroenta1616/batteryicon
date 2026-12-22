@@ -822,16 +822,14 @@ public class BatteryService extends Service {
     int percent = 0;
     boolean charging = false;
     Paint p = new Paint(3);
-    Bitmap[] images = Mascot.load();
+    final Bitmap[] images = new Bitmap[5];
     final RectF[] frames = new RectF[5];
     boolean alert = false;
 
     Lantern(Context c) {
       super(c);
       for (int i = 0; i < 5; i++) {
-        Bitmap b =
-            BitmapFactory.decodeFile(new java.io.File(c.getFilesDir(), i + ".png").getPath());
-        if (b != null) images[i] = b;
+        images[i] = Mascot.get(c, i);
         if (images[i] != null) frames[i] = Faces.mascot(images[i]);
       }
     }

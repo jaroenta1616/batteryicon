@@ -49,6 +49,7 @@ public final class MenuAdmin extends Activity {
         }
     }
     render();
+    if (state == null && getIntent().getBooleanExtra("addWeb", false)) addWeb();
   }
 
   protected void onSaveInstanceState(Bundle b) {
@@ -130,12 +131,21 @@ public final class MenuAdmin extends Activity {
     body.setPadding(margin, dp(14), margin, dp(32));
     sc.addView(body);
     setContentView(sc);
+    body.addView(label(tr("ตั้งค่าเมนูโคมจิ๋ว", "Menu setup"), 22));
     LinearLayout bar = new LinearLayout(this);
     body.addView(bar);
     add(
         bar,
         action(main ? tr("‹  ตั้งค่า", "‹  Setup") : tr("‹  ย้อนกลับ", "‹  Back"), this::back));
     add(bar, action(tr("＋ เพิ่มเมนู", "＋ Add item"), this::create));
+    Button web = action(tr("＋ เพิ่มลิงก์ URL / Web App", "＋ Add URL / Web App"), this::addWeb);
+    web.setBackgroundResource(R.drawable.menu_button);
+    web.setBackgroundTintList(null);
+    web.setPadding(dp(14), dp(10), dp(14), dp(10));
+    web.setTextSize(16);
+    web.setTextColor(0xff591326);
+    web.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, R.drawable.open_setup, 0);
+    add(body, web);
     List<Entry> visible = book.visible(parent);
     body.addView(
         label(
@@ -339,6 +349,17 @@ public final class MenuAdmin extends Activity {
         });
   }
 
+  void addWeb() {
+    Entry e = new Entry();
+    e.kind = "web";
+    e.parent = parent;
+    if (!tree.fits(e, parent)) {
+      limit();
+      return;
+    }
+    edit(e);
+  }
+
   void create() {
     Entry e = new Entry();
     e.parent = parent;
@@ -436,6 +457,7 @@ public final class MenuAdmin extends Activity {
     EditText url = new EditText(this);
     CheckBox tab = new CheckBox(this);
     if ("web".equals(e.kind)) {
+      form.addView(label(tr("ลิงก์เว็บไซต์ (URL)", "Website URL"), 14));
       url.setSingleLine();
       url.setInputType(
           android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
@@ -456,7 +478,10 @@ public final class MenuAdmin extends Activity {
         };
     AlertDialog dialog =
         new AlertDialog.Builder(this)
-            .setTitle(tr("ตั้งค่าเมนู", "Menu item"))
+            .setTitle(
+                "web".equals(e.kind)
+                    ? tr("ลิงก์ URL / Web App", "URL / Web App")
+                    : tr("ตั้งค่าเมนู", "Menu item"))
             .setView(sc)
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(tr("บันทึก", "Save"), null)

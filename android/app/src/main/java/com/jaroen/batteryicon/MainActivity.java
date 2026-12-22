@@ -301,6 +301,43 @@ public class MainActivity extends Activity {
     }
   }
 
+  void menuSetupButton() {
+    String title = tr("ตั้งค่าเมนูโคมจิ๋ว", "Menu setup");
+    String detail =
+        tr(
+            "เพิ่มลิงก์ URL, Web App, แอปโปรด และจัดเมนูย่อย",
+            "Add URLs, web apps, favorite apps and folders");
+    android.text.SpannableString text = new android.text.SpannableString(title + "\n" + detail);
+    text.setSpan(
+        new android.text.style.StyleSpan(android.graphics.Typeface.BOLD),
+        0,
+        title.length(),
+        android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    text.setSpan(
+        new android.text.style.RelativeSizeSpan(.76f),
+        title.length() + 1,
+        text.length(),
+        android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    Button setup = new Button(this);
+    setup.setAllCaps(false);
+    setup.setText(text);
+    setup.setTextSize(18);
+    setup.setTextColor(0xff591326);
+    setup.setGravity(android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL);
+    setup.setBackgroundResource(R.drawable.menu_button);
+    setup.setBackgroundTintList(null);
+    setup.setCompoundDrawablesRelativeWithIntrinsicBounds(
+        R.drawable.menu_setup, 0, R.drawable.open_setup, 0);
+    setup.setCompoundDrawablePadding(dp(10));
+    setup.setMinHeight(dp(76));
+    setup.setElevation(dp(3));
+    setup.setPadding(dp(14), dp(12), dp(12), dp(12));
+    setup.setOnClickListener(v -> startActivity(new Intent(this, MenuAdmin.class)));
+    LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+    params.setMargins(dp(3), dp(10), dp(3), dp(12));
+    home.addView(setup, params);
+  }
+
   void button(String title, Runnable r) {
     Button b = new Button(this);
     b.setText(title);
@@ -386,6 +423,7 @@ public class MainActivity extends Activity {
           try (java.io.FileOutputStream o = openFileOutput(n, MODE_PRIVATE)) {
             b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, o);
           }
+          Mascot.invalidate();
           count++;
           vault().changed();
         }
@@ -400,6 +438,7 @@ public class MainActivity extends Activity {
         stopService(new Intent(this, BatteryService.class));
         startForegroundService(new Intent(this, BatteryService.class));
       }
+      if (count > 0) recreate();
     } catch (Exception e) {
       Toast.makeText(this, Ui.t(this, "นำเข้าไม่สำเร็จ", "Import failed"), 1).show();
     }
@@ -466,6 +505,7 @@ public class MainActivity extends Activity {
               o.write(android.util.Base64.decode(root.getString(k), android.util.Base64.DEFAULT));
             }
         }
+        Mascot.invalidate();
         if (BatteryService.running) {
           stopService(new Intent(this, BatteryService.class));
           startForegroundService(new Intent(this, BatteryService.class));
@@ -520,7 +560,7 @@ public class MainActivity extends Activity {
     bg.setCornerRadius(dp(22));
     hero.setBackground(bg);
     ImageView icon = new ImageView(this);
-    icon.setImageBitmap(Mascot.load()[0]);
+    icon.setImageBitmap(Mascot.get(this, 0));
     hero.addView(icon, new LinearLayout.LayoutParams(dp(60), dp(80)));
     TextView title = new TextView(this);
     title.setPadding(dp(14), 0, 0, 0);
@@ -570,18 +610,16 @@ public class MainActivity extends Activity {
                 .show();
         });
     l = home;
+    menuSetupButton();
     Faces.picker(this);
-    button(
-        tr("จัดการเมนู  •  วงหลักและเมนูย่อย", "Manage wheel & folders"),
-        () -> startActivity(new Intent(this, MenuAdmin.class)));
     heading(tr("การแตะและเครื่องมือทั้งหมด", "Gestures & all tools"));
     option(tr("แสดงเป็นวงกลม • ปิดเพื่อใช้ตาราง", "Wheel • turn off for grid"), "radial", true);
     option(tr("แตะสองครั้งเปิดรายการโปรด", "Double tap for favorite"), "doubleTap", true);
     info(
         tr(
             "แตะโคมเพื่อเปิดเมนู กดค้างเพื่อตั้งค่า เลือก ★"
-                + " ในจัดการเมนูเพื่อเปิดด้วยการแตะสองครั้ง",
-            "Tap for menu, hold for setup. Assign ★ under Manage wheel for double tap."));
+                + " ในหน้าตั้งค่าเมนูโคมจิ๋วเพื่อเปิดด้วยการแตะสองครั้ง",
+            "Tap for menu, hold for setup. Assign ★ under Menu setup for double tap."));
     button(
         tr("เครื่องมือทั้งหมด", "All tools"),
         () -> {
@@ -746,7 +784,10 @@ public class MainActivity extends Activity {
     option(Ui.t(this, "นับถอยหลัง", "Countdown"), "menuTimer", true);
     option(Ui.t(this, "ความโปร่งใส", "Opacity"), "menuOpacity", true);
     option(tr("แอปโปรด", "Favorite app"), "menuFavorite", true);
-    button(tr("เลือกแอปโปรด", "Choose favorite"), this::favorite);
+    button(tr("เลือกแอปในเครื่อง", "Choose installed app"), this::favorite);
+    button(
+        tr("＋ เพิ่มลิงก์ URL / Web App", "＋ Add URL / Web App"),
+        () -> startActivity(new Intent(this, MenuAdmin.class).putExtra("addWeb", true)));
     option(tr("ไฟฉาย", "Flashlight"), "menuTorch", true);
     option(tr("โน้ตเสียง", "Voice notes"), "menuVoice", true);
     heading(tr("แบตเตอรี่", "Battery"));

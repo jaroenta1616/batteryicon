@@ -229,6 +229,7 @@ public class Vault extends Application
             tmp[i].toPath(), f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
       else f.delete();
     }
+    Mascot.invalidate();
     Reminder.clearPending(this);
     replace(settings, cfg);
     replace(data, notes);

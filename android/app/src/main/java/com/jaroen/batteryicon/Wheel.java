@@ -40,7 +40,7 @@ final class Wheel {
       View tile;
       if (i == list.size()) {
         ImageView center = new ImageView(b.c);
-        center.setImageBitmap(Mascot.load()[0]);
+        center.setImageBitmap(Mascot.get(b.c, 0));
         center.setBackground(b.bg(0xffffeec9, 90));
         int pad = b.dp(7);
         center.setPadding(pad, pad, pad, pad);

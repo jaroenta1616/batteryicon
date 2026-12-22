@@ -127,8 +127,17 @@ final class Faces {
     int cols = a.getResources().getConfiguration().screenWidthDp >= 600 ? 4 : 2;
     LinearLayout[] cards = new LinearLayout[4];
     TextView[] labels = new TextView[4];
-    Bitmap sample = Mascot.load()[0];
+    Bitmap sample = Mascot.get(a, 0);
     RectF preview = mascot(sample);
+    RectF classic = new RectF();
+    classic.set(0, 0, sample.getWidth(), sample.getHeight());
+    Matrix fit = new Matrix();
+    fit.setRectToRect(
+        new RectF(0, 0, sample.getWidth(), sample.getHeight()),
+        new RectF(3, 9, 63, 69),
+        Matrix.ScaleToFit.CENTER);
+    fit.mapRect(classic);
+
     Runnable update =
         () -> {
           for (int i = 0; i < 4; i++) {
@@ -171,7 +180,7 @@ final class Faces {
               c.scale(z, z);
               Paint p = new Paint(3);
               if (mode != CLASSIC) ring(c, s, mode, 85, false);
-              c.drawBitmap(sample, null, mode == CLASSIC ? new RectF(3, 9, 63, 69) : preview, p);
+              c.drawBitmap(sample, null, mode == CLASSIC ? classic : preview, p);
               if (mode != MINI) {
                 p.setColor(0xff801e2e);
                 float cy = mode == CLASSIC ? 90 : 77;
