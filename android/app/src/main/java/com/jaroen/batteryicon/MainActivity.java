@@ -673,7 +673,6 @@ public class MainActivity extends Activity {
 
     option(Ui.t(this, "นอนตอนกลางคืน", "Night mode"), "night", true);
     option(Ui.t(this, "ทักทายเมื่อเปิดหน้าจอ", "Screen greeting"), "greet", true);
-    option(Ui.t(this, "เขย่าเปลี่ยนท่า", "Shake to change pose"), "shake", true);
     option(Ui.t(this, "เตือนแบตเตอรี่ร้อน", "Heat warning"), "heat", true);
     keys.add("swing");
     Switch sw = new Switch(this);
@@ -843,10 +842,7 @@ public class MainActivity extends Activity {
                 .setNegativeButton(Ui.t(this, "ยกเลิก", "Cancel"), null)
                 .show());
     heading(Ui.t(this, "โปรไฟล์", "Profiles"));
-    option(
-        tr("โฟกัส • งดทักทาย เขย่า และห่วงใย", "Focus • pause greetings, shake and care"),
-        "focus",
-        false);
+    option(tr("โฟกัส • งดทักทายและห่วงใย", "Focus • pause greetings and care"), "focus", false);
     button(
         tr("บันทึกโปรไฟล์ส่วนตัว", "Save custom profile"),
         () -> {
@@ -873,23 +869,13 @@ public class MainActivity extends Activity {
     button(
         Ui.t(this, "โหมดทำงาน", "Work"),
         () -> {
-          prefs
-              .edit()
-              .putBoolean("shake", false)
-              .putBoolean("greet", false)
-              .putInt("opacity", 60)
-              .apply();
+          prefs.edit().putBoolean("greet", false).putInt("opacity", 60).apply();
           recreate();
         });
     button(
         Ui.t(this, "โหมดน่ารัก", "Cute"),
         () -> {
-          prefs
-              .edit()
-              .putBoolean("shake", true)
-              .putBoolean("greet", true)
-              .putInt("opacity", 100)
-              .apply();
+          prefs.edit().putBoolean("greet", true).putInt("opacity", 100).apply();
           recreate();
         });
     button(

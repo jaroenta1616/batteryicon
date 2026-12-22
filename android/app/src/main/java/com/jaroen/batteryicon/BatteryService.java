@@ -572,11 +572,6 @@ public class BatteryService extends Service {
       events.addAction(Intent.ACTION_SCREEN_OFF);
       registerReceiver(screen, events);
       screenRegistered = true;
-      android.hardware.SensorManager sm = getSystemService(android.hardware.SensorManager.class);
-      android.hardware.Sensor sensor =
-          sm.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER);
-      if (sensor != null)
-        sm.registerListener(shake, sensor, android.hardware.SensorManager.SENSOR_DELAY_NORMAL);
       icon.setOnTouchListener(
           new View.OnTouchListener() {
             float x, y;
@@ -636,7 +631,6 @@ public class BatteryService extends Service {
   }
 
   boolean screenRegistered = false;
-  long lastShake = 0;
   BroadcastReceiver screen =
       new BroadcastReceiver() {
         public void onReceive(Context c, Intent i) {
@@ -657,32 +651,6 @@ public class BatteryService extends Service {
             icon.invalidate();
             timer.removeCallbacks(finishNotice);
             timer.postDelayed(finishNotice, 5000);
-          }
-        }
-      };
-  android.hardware.SensorEventListener shake =
-      new android.hardware.SensorEventListener() {
-        public void onAccuracyChanged(android.hardware.Sensor s, int a) {}
-
-        public void onSensorChanged(android.hardware.SensorEvent e) {
-          float[] v = e.values;
-          long now = SystemClock.uptimeMillis();
-          if (!pref().getBoolean("focus", false)
-              && icon != null
-              && now - lastShake > 2000
-              && getSharedPreferences("lantern", 0).getBoolean("shake", true)
-              && v[0] * v[0] + v[1] * v[1] + v[2] * v[2] > 400) {
-            lastShake = now;
-            icon.pose = (int) (Math.random() * 5);
-            icon.invalidate();
-            timer.postDelayed(
-                () -> {
-                  if (icon != null) {
-                    icon.pose = -1;
-                    icon.invalidate();
-                  }
-                },
-                5000);
           }
         }
       };
@@ -805,7 +773,6 @@ public class BatteryService extends Service {
     }
     timer.removeCallbacksAndMessages(null);
     if (screenRegistered) unregisterReceiver(screen);
-    getSystemService(android.hardware.SensorManager.class).unregisterListener(shake);
     running = false;
     visible = false;
     android.service.quicksettings.TileService.requestListeningState(
@@ -818,7 +785,6 @@ public class BatteryService extends Service {
 
   static class Lantern extends View {
     int temp = 0;
-    int pose = -1;
     int percent = 0;
     boolean charging = false;
     Paint p = new Paint(3);
@@ -865,13 +831,9 @@ public class BatteryService extends Service {
           getContext().getSharedPreferences("lantern", 0).getBoolean("night", true)
               && (hour >= 22 || hour < 6);
       int index =
-          alert
+          alert || charging
               ? 4
-              : pose >= 0
-                  ? pose
-                  : charging
-                      ? 4
-                      : night ? 3 : percent >= 80 ? 0 : percent >= 50 ? 1 : percent >= 20 ? 2 : 3;
+              : night ? 3 : percent >= 80 ? 0 : percent >= 50 ? 1 : percent >= 20 ? 2 : 3;
       Bitmap b = images[index];
       if (charging) {
         c.save();
@@ -901,7 +863,7 @@ public class BatteryService extends Service {
       }
       if (b != null) {
         float w = charging ? 48 : 62, h = charging ? 64 : 78;
-        if (!ring && night && !charging && !alert && pose < 0) {
+        if (!ring && night && !charging && !alert) {
           float z = getContext().getSharedPreferences("lantern", 0).getInt("sleepSize", 65) / 100f;
           w *= z;
           h *= z;
