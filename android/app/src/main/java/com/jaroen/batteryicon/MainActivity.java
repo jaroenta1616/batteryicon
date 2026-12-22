@@ -41,6 +41,8 @@ public class MainActivity extends Activity {
     l = section;
     keys = new java.util.HashSet<>();
     java.util.Set<String> group = keys;
+    if (title.equals("Appearance & position") || title.equals("รูปลักษณ์และตำแหน่ง"))
+      java.util.Collections.addAll(group, "mx", "my", "bx", "by");
     if (title.equals("Quick tools") || title.equals("เมนูด่วน")) {
       group.add("order");
       group.add("favorite");
@@ -122,13 +124,18 @@ public class MainActivity extends Activity {
             .show();
         return;
       }
+      if (r == 52 || r == 53) localOnly(u);
       if (r == 52) {
         vault().write(u, vault().config().toString().getBytes("UTF-8"));
         toast(tr("ส่งออกแล้ว", "Exported"));
         return;
       }
       if (r == 53) {
-        Vault.replace(prefs, new org.json.JSONObject(new String(vault().read(u), "UTF-8")));
+        org.json.JSONObject cfg = new org.json.JSONObject(new String(vault().read(u), "UTF-8"));
+        Vault.validate(cfg);
+        for (String key : new String[] {"favorite", "profile"})
+          cfg.put(key, prefs.getString(key, ""));
+        Vault.replace(prefs, cfg);
         recreate();
         return;
       }
@@ -137,6 +144,8 @@ public class MainActivity extends Activity {
       if (r == 50) {
         if (android.provider.DocumentsContract.getTreeDocumentId(u).split("/").length > 2)
           throw new Exception("Choose Documents");
+        if (!u.toString().equals(vault().state.getString("tree", "")))
+          vault().state.edit().remove("copies").apply();
         vault().state.edit().putString("tree", u.toString()).apply();
         vault().changed();
         recreate();
@@ -203,7 +212,7 @@ public class MainActivity extends Activity {
               if (!yes) selected.remove(k);
               else if (selected.size() < 6) selected.add(k);
               else ((AlertDialog) d).getListView().setItemChecked(i, false);
-              ((AlertDialog)d).setTitle(android.text.TextUtils.join(" › ", selected));
+              ((AlertDialog) d).setTitle(android.text.TextUtils.join(" › ", selected));
             })
         .setPositiveButton(
             android.R.string.ok,
@@ -254,6 +263,34 @@ public class MainActivity extends Activity {
                 .show());
   }
 
+  LinearLayout summary;
+  final Runnable updateSummary =
+      new Runnable() {
+        public void run() {
+          if (summary == null) return;
+          LinearLayout before = l;
+          l = summary;
+          summary.removeAllViews();
+          today();
+          Ui.style(summary);
+          l = before;
+          summary.postDelayed(this, 15000);
+        }
+      };
+
+  protected void onResume() {
+    super.onResume();
+    if (summary != null) {
+      summary.removeCallbacks(updateSummary);
+      updateSummary.run();
+    }
+  }
+
+  protected void onPause() {
+    if (summary != null) summary.removeCallbacks(updateSummary);
+    super.onPause();
+  }
+
   void today() {
     SharedPreferences st = getSharedPreferences("stats", 0);
     boolean current = java.time.LocalDate.now().toString().equals(st.getString("date", ""));
@@ -271,7 +308,13 @@ public class MainActivity extends Activity {
     if (BatteryService.chargeStart > 0 && prefs.getBoolean("duration", true)) {
       Chronometer ch = new Chronometer(this);
       ch.setFormat(tr("ชาร์จแล้ว %s", "Charging %s"));
-      ch.setBase(BatteryService.chargeStart);
+      ch.setOnChronometerTickListener(
+          v -> {
+            boolean show = BatteryService.chargeStart > 0 && prefs.getBoolean("duration", true);
+            v.setAlpha(show ? 1f : 0f);
+            if (show && v.getBase() != BatteryService.chargeStart)
+              v.setBase(BatteryService.chargeStart);
+          });
       ch.start();
       l.addView(ch);
     }
@@ -369,8 +412,14 @@ public class MainActivity extends Activity {
     }
   }
 
+  void localOnly(Uri u) throws Exception {
+    if (!"com.android.externalstorage.documents".equals(u.getAuthority()))
+      throw new Exception(tr("เลือกพื้นที่จัดเก็บภายใน", "Choose local storage"));
+  }
+
   void backup(Uri uri, boolean restore) {
     try {
+      localOnly(uri);
       if (!restore) {
         org.json.JSONObject root = new org.json.JSONObject();
         for (String group : new String[] {"lantern", "tools"})
@@ -398,7 +447,8 @@ public class MainActivity extends Activity {
         }
         org.json.JSONObject root = new org.json.JSONObject(out.toString("UTF-8"));
         root.getJSONObject("tools");
-        root.getJSONObject("lantern");
+        Vault.validate(root.getJSONObject("lantern"));
+        Vault.validateData(root.getJSONObject("tools"));
         Reminder.clearPending(this);
         for (String group : new String[] {"lantern", "tools"}) {
           org.json.JSONObject obj = root.getJSONObject(group);
@@ -441,6 +491,7 @@ public class MainActivity extends Activity {
 
   void pickBackup(boolean restore) {
     Intent i = new Intent(restore ? Intent.ACTION_OPEN_DOCUMENT : Intent.ACTION_CREATE_DOCUMENT);
+    i.putExtra(Intent.EXTRA_LOCAL_ONLY, true);
     i.setType("application/json");
     i.addCategory(Intent.CATEGORY_OPENABLE);
     if (!restore) i.putExtra(Intent.EXTRA_TITLE, "KomJiw-backup.json");
@@ -488,7 +539,9 @@ public class MainActivity extends Activity {
     title.setText("KomJiw  •  v" + version + "\n" + tr("ผู้ช่วยตัวจิ๋วของคุณ", "Your companion"));
     hero.addView(title);
     l.addView(hero);
-    today();
+    summary = new LinearLayout(this);
+    summary.setOrientation(1);
+    home.addView(summary);
     button(
         Ui.t(this, "แสดงโคม / ใช้การตั้งค่า", "Start lantern"),
         () -> {
@@ -622,11 +675,22 @@ public class MainActivity extends Activity {
     l.addView(sw);
     sw.setOnCheckedChangeListener((v, c) -> prefs.edit().putBoolean("swing", c).apply());
     heading(Ui.t(this, "โคมจิ๋วห่วงใย", "Care"));
-    option(Ui.t(this, "เตือนให้พักจากหน้าจอ", "Enable care"), "care", true);
-    slider(Ui.t(this, "เตือนทุก (นาที)", "Interval (min)"), "careMinutes", 15, 60, 30);
+    option(Ui.t(this, "เปิดระบบห่วงใย", "Enable care"), "care", true);
+    slider(tr("พักหน้าจอทุก (นาที)", "Screen break (min)"), "careMinutes", 15, 60, 30);
     option(Ui.t(this, "เตือนพักสายตา", "Eye break"), "careEyes", true);
     option(Ui.t(this, "เตือนดื่มน้ำ", "Water"), "careWater", true);
     option(Ui.t(this, "เตือนยืดเส้นยืดสาย", "Stretch"), "careWalk", true);
+    for (String k : new String[] {"careWater", "careWalk", "careEyes"})
+      slider(
+          k.equals("careWater")
+              ? tr("ดื่มน้ำ (นาที)", "Water (min)")
+              : k.equals("careWalk")
+                  ? tr("ยืดเส้น (นาที)", "Stretch (min)")
+                  : tr("พักสายตา (นาที)", "Eyes (min)"),
+          k + "Minutes",
+          5,
+          120,
+          30);
     option(tr("พักหน้าจอ", "Screen break"), "screen", true);
     slider(tr("พักเพื่อเริ่มใหม่ (นาที)", "Rest to reset (min)"), "rest", 1, 30, 5);
     option(tr("มื้ออาหาร", "Meal"), "meal", false);
@@ -654,6 +718,7 @@ public class MainActivity extends Activity {
         tr("จัดลำดับใหม่", "Reorder") + " • " + prefs.getString("order", QuickTools.defaults),
         this::arrange);
     heading(tr("แบตเตอรี่", "Battery"));
+    slider(tr("อุณหภูมิเตือน (°C)", "Heat alert (°C)"), "heatTarget", 35, 50, 42);
     option(tr("แสดงเวลาชาร์จ", "Show charging duration"), "duration", true);
     option(Ui.t(this, "เตือนระดับแบตเตอรี่", "Charging alert"), "chargeAlert", true);
     slider(
@@ -679,6 +744,7 @@ public class MainActivity extends Activity {
         () ->
             startActivityForResult(
                 new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                    .putExtra(Intent.EXTRA_LOCAL_ONLY, true)
                     .setType("application/json")
                     .putExtra(Intent.EXTRA_TITLE, "settings.json"),
                 52));
@@ -719,6 +785,7 @@ public class MainActivity extends Activity {
             org.json.JSONObject o = new org.json.JSONObject(prefs.getString("profile", ""));
             o.put("profile", prefs.getString("profile", ""));
             o.put("favorite", prefs.getString("favorite", ""));
+            Vault.validate(o);
             Vault.replace(prefs, o);
             recreate();
           } catch (Exception e) {
@@ -754,6 +821,23 @@ public class MainActivity extends Activity {
           recreate();
         });
     heading(Ui.t(this, "เกี่ยวกับและดาวน์โหลด", "About & downloads"));
+    button(
+        tr("แชร์ไฟล์ APK", "Share APK"),
+        () ->
+            startActivity(
+                Intent.createChooser(
+                    new Intent(Intent.ACTION_SEND)
+                        .setType("application/vnd.android.package-archive")
+                        .putExtra(Intent.EXTRA_STREAM, ApkProvider.APK)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+                    "KomJiw")));
+    button(
+        tr("คู่มือ", "Guide"),
+        () ->
+            startActivity(
+                new Intent(
+                    Intent.ACTION_VIEW,
+                    Uri.parse("https://jaroenta1616.github.io/batteryicon/#guide"))));
     button(
         Ui.t(this, "ดาวน์โหลด / อัปเดต", "Download / update"),
         () ->

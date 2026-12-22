@@ -108,6 +108,7 @@ public class Vault extends Application
   }
 
   void save(String tree) {
+    if (!tree.equals(state.getString("tree", ""))) return;
     try {
       Uri base = folder(Uri.parse(tree));
       String name =
@@ -150,6 +151,35 @@ public class Vault extends Application
     }
   }
 
+  static void validate(JSONObject cfg) throws Exception {
+    Iterator<String> it = cfg.keys();
+    while (it.hasNext()) {
+      String k = it.next();
+      Object v = cfg.get(k);
+      if (k.matches("order|favorite|profile")) {
+        if (!(v instanceof String)) throw new IOException(k);
+      } else if (k.matches(
+          "theme|size|sleepSize|offset|glow|opacity|badgeOpacity|badgeSize|[mb][xy]|rest|care.*Minutes|mealTime|bedTime|chargeTarget|lowTarget|heatTarget")) {
+        if (!(v instanceof Integer) || Math.abs((long) (int) v) > 100000) throw new IOException(k);
+      } else if (!(v instanceof Boolean)) throw new IOException(k);
+    }
+  }
+
+  static void validateData(JSONObject data) throws Exception {
+    for (String k : new String[] {"notes", "todo", "history"})
+      if (data.has(k)) new JSONArray(data.getString(k));
+    Iterator<String> it = data.keys();
+    while (it.hasNext()) {
+      String key = it.next();
+      if (key.startsWith("alarm_")) {
+        Integer.parseInt(key.substring(6));
+        JSONObject a = new JSONObject(data.getString(key));
+        a.getLong("when");
+        a.getString("msg");
+      }
+    }
+  }
+
   static void replace(SharedPreferences p, JSONObject obj) throws Exception {
     SharedPreferences.Editor ed = p.edit().clear();
     Iterator<String> keys = obj.keys();
@@ -179,6 +209,8 @@ public class Vault extends Application
       String k = keys.next();
       notes.put(k, alarms.get(k));
     }
+    validate(cfg);
+    validateData(notes);
     Uri images = child(d, "images");
     File[] tmp = new File[5];
     for (int i = 0; i < 5; i++) {

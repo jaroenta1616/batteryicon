@@ -66,8 +66,7 @@ public class BatteryService extends Service {
           timer.postDelayed(this, 350);
         }
       };
-  long last, rest, continuous, nextBreak, hideUntil;
-  int interval;
+  long last, rest, continuous, hideUntil;
   static long chargeStart;
   android.widget.TextView bubble;
 
@@ -124,6 +123,10 @@ public class BatteryService extends Service {
         7000);
   }
 
+  final long[] due = new long[4];
+  final int[] periods = new int[4];
+  long unsaved;
+
   void careTick() {
     long now = SystemClock.elapsedRealtime();
     if (hideUntil > 0 && now >= hideUntil) returnOverlay.run();
@@ -144,32 +147,48 @@ public class BatteryService extends Service {
     }
     if (rest != 0) {
       if (now - rest >= 60000L * pref().getInt("rest", 5)) {
-        continuous = nextBreak = 0;
+        continuous = 0;
+        java.util.Arrays.fill(due, 0);
       }
       rest = 0;
       delta = 0;
     }
     if (delta > 5000) delta = 0;
     continuous += delta;
-    stats.edit().putLong("active", stats.getLong("active", 0) + delta).apply();
+    unsaved += delta;
+    if (unsaved >= 15000) {
+      stats.edit().putLong("active", stats.getLong("active", 0) + unsaved).apply();
+      unsaved = 0;
+    }
     if (!pref().getBoolean("care", true) || pref().getBoolean("focus", false)) return;
     StringBuilder msg = new StringBuilder();
-    int minutes = pref().getInt("careMinutes", 30);
-    if (interval != minutes || nextBreak == 0) {
-      interval = minutes;
-      nextBreak = minutes * 60000L;
-    }
-    if (continuous >= nextBreak) {
-      nextBreak = continuous + minutes * 60000L;
-      if (pref().getBoolean("screen", true)) msg.append(Ui.t(this, "พักหน้าจอ ", "Screen break "));
-      if (pref().getBoolean("careEyes", true)) msg.append(Ui.t(this, "พักสายตา ", "Rest eyes "));
-      if (pref().getBoolean("careWater", true)) msg.append(Ui.t(this, "ดื่มน้ำ ", "Water "));
-      if (pref().getBoolean("careWalk", true)) msg.append(Ui.t(this, "ยืดเส้น ", "Stretch "));
+    String[] types = {"screen", "careEyes", "careWater", "careWalk"};
+    for (int i = 0; i < types.length; i++) {
+      String key = types[i];
+      int period = pref().getInt(i == 0 ? "careMinutes" : key + "Minutes", 30);
+      if (due[i] == 0 || periods[i] != period) {
+        periods[i] = period;
+        due[i] = period * 60000L;
+      }
+      if (continuous >= due[i]) {
+        due[i] = continuous + period * 60000L;
+        if (pref().getBoolean(key, true))
+          msg.append(
+              new String[] {
+                    Ui.t(this, "พักหน้าจอ ", "Screen break "),
+                    Ui.t(this, "พักสายตา ", "Rest eyes "),
+                    Ui.t(this, "ดื่มน้ำ ", "Water "),
+                    Ui.t(this, "ยืดเส้น ", "Stretch ")
+                  }
+                  [i]);
+      }
     }
     for (String k : new String[] {"meal", "bed"})
       if (pref().getBoolean(k, false)
           && date.getHour() * 60 + date.getMinute()
-              == pref().getInt(k + "Time", k.equals("meal") ? 720 : 1320)
+              >= pref().getInt(k + "Time", k.equals("meal") ? 720 : 1320)
+          && date.getHour() * 60 + date.getMinute()
+              < pref().getInt(k + "Time", k.equals("meal") ? 720 : 1320) + 15
           && !stats.contains(k)) {
         stats.edit().putBoolean(k, true).apply();
         msg.append(
@@ -260,7 +279,9 @@ public class BatteryService extends Service {
             p.setTextSize(h * .56f);
             boolean clock =
                 pref().getBoolean("clock", true) && SystemClock.uptimeMillis() / 5000 % 2 == 1;
-            boolean hot = icon.temp >= 420 && pref().getBoolean("heat", true);
+            boolean hot =
+                icon.temp >= 10 * pref().getInt("heatTarget", 42)
+                    && pref().getBoolean("heat", true);
             String t =
                 icon.alert
                     ? Ui.t(BatteryService.this, "สวัสดี", "Hello")
@@ -322,6 +343,7 @@ public class BatteryService extends Service {
   static volatile boolean visible = false, running = false;
   WindowManager.LayoutParams lp;
   boolean registered = false;
+  boolean hotWarned;
   boolean chargeWarned = false, lowWarned = false;
 
   void batteryWarnings() {
@@ -349,6 +371,15 @@ public class BatteryService extends Service {
       lowWarned = true;
       msg = Ui.t(BatteryService.this, "แบตเตอรี่เหลือ ", "Battery left ") + icon.percent + "%";
     }
+    boolean hot =
+        icon.temp >= 10 * pref().getInt("heatTarget", 42) && pref().getBoolean("heat", true);
+    if (hot && !hotWarned)
+      msg =
+          (msg == null ? "" : msg + " • ")
+              + Ui.t(this, "แบตเตอรี่ร้อน ", "Battery hot ")
+              + icon.temp / 10f
+              + " °C";
+    hotWarned = hot;
     if (msg != null) {
       NotificationManager nm = getSystemService(NotificationManager.class);
       nm.createNotificationChannel(
@@ -448,7 +479,9 @@ public class BatteryService extends Service {
       timer.post(rotationPoll);
       registerReceiver(receiver, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
       registered = true;
-      registerReceiver(screen, new IntentFilter(Intent.ACTION_SCREEN_ON));
+      IntentFilter events = new IntentFilter(Intent.ACTION_SCREEN_ON);
+      events.addAction(Intent.ACTION_SCREEN_OFF);
+      registerReceiver(screen, events);
       screenRegistered = true;
       android.hardware.SensorManager sm = getSystemService(android.hardware.SensorManager.class);
       android.hardware.Sensor sensor =
@@ -514,6 +547,10 @@ public class BatteryService extends Service {
   BroadcastReceiver screen =
       new BroadcastReceiver() {
         public void onReceive(Context c, Intent i) {
+          if (Intent.ACTION_SCREEN_OFF.equals(i.getAction())) {
+            rest = SystemClock.elapsedRealtime();
+            return;
+          }
           if (!hidden
               && !pref().getBoolean("focus", false)
               && icon != null
