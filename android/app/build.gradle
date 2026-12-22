@@ -2,7 +2,7 @@ plugins { id 'com.android.application' version '8.7.3' }
 android {
  namespace 'com.jaroen.batteryicon'
  compileSdk 35
- defaultConfig { applicationId 'com.jaroen.batteryicon'; minSdk 26; targetSdk 34; versionCode 11; versionName '0.11' }
+ defaultConfig { applicationId 'com.jaroen.batteryicon'; minSdk 26; targetSdk 34; versionCode 12; versionName '0.12' }
  signingConfigs {
   release {
    storeFile file(System.getenv('KOMJIW_KEYSTORE') ?: 'missing-release.jks')
