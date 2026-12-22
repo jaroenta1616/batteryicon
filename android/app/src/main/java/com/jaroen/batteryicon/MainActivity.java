@@ -11,6 +11,7 @@ public class MainActivity extends Activity {
   LinearLayout l;
   android.content.SharedPreferences prefs;
   LinearLayout home;
+  Runnable updateFaces = () -> {};
   java.util.HashSet<String> keys;
 
   String tr(String th, String en) {
@@ -36,15 +37,24 @@ public class MainActivity extends Activity {
     section.setPadding(dp(14), dp(8), dp(14), dp(16));
     section.setBackgroundColor(Ui.dark(this) ? 0xff38252c : 0xfffffbf3);
     section.setVisibility(android.view.View.GONE);
-    button(title + "     ⌄", () -> section.setVisibility(section.getVisibility() == 0 ? 8 : 0));
+    button(title, () -> {});
+    Button header = (Button) home.getChildAt(home.getChildCount() - 1);
+    header.setText("＋   " + title);
+    header.setGravity(android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL);
+    header.setOnClickListener(
+        v -> {
+          boolean show = section.getVisibility() != 0;
+          section.setVisibility(show ? 0 : 8);
+          header.setText((show ? "−   " : "＋   ") + title);
+        });
     home.addView(section);
     l = section;
     keys = new java.util.HashSet<>();
     java.util.Set<String> group = keys;
     if (title.equals("Appearance & position") || title.equals("รูปลักษณ์และตำแหน่ง"))
       java.util.Collections.addAll(group, "mx", "my", "bx", "by");
-    if (title.equals("Quick tools") || title.equals("เมนูด่วน")) {
-      group.add("order");
+    if (title.equals("Enable tools") || title.equals("เปิดหรือปิดเครื่องมือ")) {
+
       group.add("favorite");
     }
     Button reset = new Button(this);
@@ -112,6 +122,7 @@ public class MainActivity extends Activity {
                         new org.json.JSONArray(vault().data.getString("notes", "[]"));
                     a.put(
                         new org.json.JSONObject()
+                            .put("uuid", java.util.UUID.randomUUID().toString())
                             .put("title", value.substring(0, Math.min(36, value.length())))
                             .put("body", value));
                     vault().data.edit().putString("notes", a.toString()).apply();
@@ -195,36 +206,6 @@ public class MainActivity extends Activity {
     } catch (Exception ex) {
       toast(tr("ไม่พบระบบรับเสียง", "Speech recognition unavailable"));
     }
-  }
-
-  void arrange() {
-    java.util.List<String> ids = java.util.Arrays.asList(QuickTools.ids);
-    java.util.ArrayList<String> selected = new java.util.ArrayList<>();
-    String[] labels = new String[ids.size()];
-    for (int i = 0; i < labels.length; i++) labels[i] = tr(QuickTools.names[i], ids.get(i));
-    new AlertDialog.Builder(this)
-        .setTitle(tr("แตะตามลำดับที่ต้องการ • 6", "Tap in order • up to 6"))
-        .setMultiChoiceItems(
-            labels,
-            null,
-            (d, i, yes) -> {
-              String k = ids.get(i);
-              if (!yes) selected.remove(k);
-              else if (selected.size() < 6) selected.add(k);
-              else ((AlertDialog) d).getListView().setItemChecked(i, false);
-              ((AlertDialog) d).setTitle(android.text.TextUtils.join(" › ", selected));
-            })
-        .setPositiveButton(
-            android.R.string.ok,
-            (d, w) -> {
-              SharedPreferences.Editor ed =
-                  prefs.edit().putString("order", android.text.TextUtils.join(",", selected));
-              for (String k : selected) ed.putBoolean("menu" + k, true);
-              ed.apply();
-              recreate();
-            })
-        .setNegativeButton(android.R.string.cancel, null)
-        .show();
   }
 
   void favorite() {
@@ -328,10 +309,17 @@ public class MainActivity extends Activity {
     android.graphics.drawable.GradientDrawable bg =
         new android.graphics.drawable.GradientDrawable();
     bg.setColor(0xff801e2e);
-    bg.setCornerRadius(20);
+    bg.setCornerRadius(dp(12));
+    b.setMinHeight(dp(48));
+    b.setPadding(dp(10), dp(8), dp(10), dp(8));
     b.setBackground(bg);
     LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-1, -2);
-    bl.setMargins(0, 5, 0, 5);
+    if (l.getOrientation() == 0) {
+      bl.width = 0;
+      bl.weight = 1;
+      bl.height = -1;
+    }
+    bl.setMargins(dp(3), dp(4), dp(3), dp(4));
     b.setLayoutParams(bl);
     l.addView(b);
     b.setOnClickListener(v -> r.run());
@@ -351,6 +339,7 @@ public class MainActivity extends Activity {
           public void onProgressChanged(SeekBar s, int p, boolean u) {
             t.setText(title + " " + (p + min));
             prefs.edit().putInt(key, p + min).apply();
+            updateFaces.run();
           }
 
           public void onStartTrackingTouch(SeekBar s) {}
@@ -366,7 +355,11 @@ public class MainActivity extends Activity {
     s.setMinHeight(dp(48));
     s.setChecked(prefs.getBoolean(key, def));
     l.addView(s);
-    s.setOnCheckedChangeListener((v, c) -> prefs.edit().putBoolean(key, c).apply());
+    s.setOnCheckedChangeListener(
+        (v, c) -> {
+          prefs.edit().putBoolean(key, c).apply();
+          updateFaces.run();
+        });
   }
 
   protected void onActivityResult(int r, int c, Intent data) {
@@ -511,7 +504,8 @@ public class MainActivity extends Activity {
     home = l;
     sc.setFillViewport(true);
     l.setBackgroundColor(Ui.dark(this) ? 0xff21151b : 0xfffff5e5);
-    l.setPadding(32, 48, 32, 32);
+    int pad = Math.max(dp(14), (getResources().getDisplayMetrics().widthPixels - dp(700)) / 2);
+    l.setPadding(pad, dp(18), pad, dp(28));
     sc.addView(l);
     setContentView(sc);
     getWindow().setStatusBarColor(0xff801e2e);
@@ -542,8 +536,11 @@ public class MainActivity extends Activity {
     summary = new LinearLayout(this);
     summary.setOrientation(1);
     home.addView(summary);
+    int columns = getResources().getConfiguration().screenWidthDp >= 600 ? 4 : 2;
+    l = new LinearLayout(this);
+    home.addView(l);
     button(
-        Ui.t(this, "แสดงโคม / ใช้การตั้งค่า", "Start lantern"),
+        Ui.t(this, "เปิดโคม", "Start lantern"),
         () -> {
           if (Settings.canDrawOverlays(this))
             startForegroundService(new Intent(this, BatteryService.class));
@@ -557,17 +554,90 @@ public class MainActivity extends Activity {
           if (Settings.canDrawOverlays(this))
             startForegroundService(new Intent(this, BatteryService.class).setAction("toggle"));
         });
+    if (columns == 2) {
+      l = new LinearLayout(this);
+      home.addView(l);
+    }
     button(
-        Ui.t(this, "ปิดการทำงานทั้งหมด", "Stop lantern"),
+        Ui.t(this, "ปิดโคม", "Stop lantern"),
         () -> stopService(new Intent(this, BatteryService.class)));
     button(
-        Ui.t(this, "เปิดเครื่องมือโคมจิ๋ว", "Open tools"),
+        Ui.t(this, "เครื่องมือ", "Open tools"),
         () -> {
           if (BatteryService.tools != null) BatteryService.tools.menu();
           else
             Toast.makeText(this, Ui.t(this, "เปิดโคมจิ๋วก่อน", "Start the lantern first"), 0)
                 .show();
         });
+    l = home;
+    Faces.picker(this);
+    button(
+        tr("จัดการเมนู  •  วงหลักและเมนูย่อย", "Manage wheel & folders"),
+        () -> startActivity(new Intent(this, MenuAdmin.class)));
+    heading(tr("การแตะและเครื่องมือทั้งหมด", "Gestures & all tools"));
+    option(tr("แสดงเป็นวงกลม • ปิดเพื่อใช้ตาราง", "Wheel • turn off for grid"), "radial", true);
+    option(tr("แตะสองครั้งเปิดรายการโปรด", "Double tap for favorite"), "doubleTap", true);
+    info(
+        tr(
+            "แตะโคมเพื่อเปิดเมนู กดค้างเพื่อตั้งค่า เลือก ★"
+                + " ในจัดการเมนูเพื่อเปิดด้วยการแตะสองครั้ง",
+            "Tap for menu, hold for setup. Assign ★ under Manage wheel for double tap."));
+    button(
+        tr("เครื่องมือทั้งหมด", "All tools"),
+        () -> {
+          if (BatteryService.tools != null) BatteryService.tools.extras();
+          else toast(tr("เปิดโคมก่อน", "Start the lantern first"));
+        });
+    heading(tr("วงแบตและนาฬิกา", "Battery ring & clock"));
+    info(tr("แบบวงแหวน มินิมอล และครบถ้วน", "Ring, Minimal and Full"));
+    slider(tr("ความหนาวงแบต", "Ring thickness"), "stroke", 1, 6, 3);
+    slider(tr("ความชัดวงแบต (%)", "Ring opacity (%)"), "ringAlpha", 0, 100, 100);
+    option(tr("ใช้สีทองแทนสีตามระดับแบต", "Always use gold"), "gold", false);
+    option(tr("แสงวิ่งรอบวงขณะชาร์จ", "Charging animation"), "pulseRing", true);
+    info(tr("นาฬิกาแบบวงแหวนและครบถ้วน", "Clock for Ring and Full"));
+    option(tr("เวลาแบบ 12 ชั่วโมง", "12-hour clock"), "twelve", false);
+    option(tr("แสดงวินาที", "Show seconds"), "seconds", false);
+    option(tr("ดั้งเดิม • สลับแบตกับเวลา", "Classic • alternate battery and clock"), "clock", true);
+    heading(Ui.t(this, "รูปลักษณ์และตำแหน่ง", "Appearance & position"));
+    slider(Ui.t(this, "ความชัดของโคม (%)", "Lantern opacity (%)"), "opacity", 10, 100, 100);
+    slider(Ui.t(this, "ขนาดตอนนอน (%)", "Sleep size (%)"), "sleepSize", 30, 100, 65);
+    slider(Ui.t(this, "ความเข้มรัศมีชาร์จ (%)", "Charging glow (%)"), "glow", 0, 100, 80);
+    slider(Ui.t(this, "ความชัดของป้าย (%)", "Badge opacity (%)"), "badgeOpacity", 10, 100, 100);
+    slider(Ui.t(this, "ขนาดโคม (%)", "Size (%)"), "size", 50, 240, 150);
+    slider(Ui.t(this, "ระยะห่างจากขอบขวา", "Right margin"), "offset", 3, 120, 3);
+    slider(Ui.t(this, "ขนาดป้าย (%)", "Badge size (%)"), "badgeSize", 30, 150, 60);
+    option(Ui.t(this, "ล็อกตำแหน่ง", "Lock position"), "lockPos", false);
+    option(Ui.t(this, "ให้ป้ายตามตัวโคม", "Move badge with lantern"), "followBadge", true);
+    button(
+        Ui.t(this, "คืนตำแหน่งเริ่มต้น", "Reset position"),
+        () -> {
+          prefs.edit().remove("mx").remove("my").remove("bx").remove("by").apply();
+          if (BatteryService.running) {
+            stopService(new Intent(this, BatteryService.class));
+            startForegroundService(new Intent(this, BatteryService.class));
+          }
+        });
+    button(
+        Ui.t(this, "นำเข้าชุดภาพ HD (ZIP)", "Import HD images (ZIP)"),
+        () -> {
+          Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+          i.setType("*/*");
+          i.addCategory(Intent.CATEGORY_OPENABLE);
+          startActivityForResult(i, 42);
+        });
+
+    heading(Ui.t(this, "พฤติกรรมและเอฟเฟกต์", "Behaviour & effects"));
+
+    option(Ui.t(this, "นอนตอนกลางคืน", "Night mode"), "night", true);
+    option(Ui.t(this, "ทักทายเมื่อเปิดหน้าจอ", "Screen greeting"), "greet", true);
+    option(Ui.t(this, "เขย่าเปลี่ยนท่า", "Shake to change pose"), "shake", true);
+    option(Ui.t(this, "เตือนแบตเตอรี่ร้อน", "Heat warning"), "heat", true);
+    keys.add("swing");
+    Switch sw = new Switch(this);
+    sw.setText(Ui.t(this, "โคมแกว่งเบา ๆ", "Gentle swing"));
+    sw.setChecked(prefs.getBoolean("swing", false));
+    l.addView(sw);
+    sw.setOnCheckedChangeListener((v, c) -> prefs.edit().putBoolean("swing", c).apply());
     heading(tr("หน้าจอและภาษา", "Display & language"));
     keys.add("theme");
     keys.add("english");
@@ -634,46 +704,6 @@ public class MainActivity extends Activity {
                                       "Edit Quick Settings if missing"),
                                   0)
                               .show()));
-    heading(Ui.t(this, "รูปลักษณ์และตำแหน่ง", "Appearance & position"));
-    slider(Ui.t(this, "ความทึบของโคมจิ๋ว (%)", "Lantern opacity (%)"), "opacity", 10, 100, 100);
-    slider(Ui.t(this, "ขนาดตอนนอน (%)", "Sleep size (%)"), "sleepSize", 30, 100, 65);
-    slider(Ui.t(this, "ความเข้มรัศมีชาร์จ (%)", "Charging glow (%)"), "glow", 0, 100, 80);
-    slider(Ui.t(this, "ความทึบป้าย (%)", "Badge opacity (%)"), "badgeOpacity", 10, 100, 100);
-    slider(Ui.t(this, "ขนาด (%)", "Size (%)"), "size", 50, 240, 150);
-    slider(Ui.t(this, "ระยะจากขอบขวา", "Right margin"), "offset", 3, 120, 3);
-    slider(Ui.t(this, "ขนาดป้าย (%)", "Badge size (%)"), "badgeSize", 30, 150, 60);
-    option(Ui.t(this, "ล็อกตำแหน่ง", "Lock position"), "lockPos", false);
-    option(Ui.t(this, "ป้ายเคลื่อนตามโคมจิ๋ว", "Move badge with lantern"), "followBadge", true);
-    button(
-        Ui.t(this, "คืนตำแหน่งเริ่มต้น", "Reset position"),
-        () -> {
-          prefs.edit().remove("mx").remove("my").remove("bx").remove("by").apply();
-          if (BatteryService.running) {
-            stopService(new Intent(this, BatteryService.class));
-            startForegroundService(new Intent(this, BatteryService.class));
-          }
-        });
-    button(
-        Ui.t(this, "นำเข้าชุดภาพ HD (ZIP)", "Import HD images (ZIP)"),
-        () -> {
-          Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-          i.setType("*/*");
-          i.addCategory(Intent.CATEGORY_OPENABLE);
-          startActivityForResult(i, 42);
-        });
-
-    heading(Ui.t(this, "พฤติกรรมและเอฟเฟกต์", "Behaviour & effects"));
-    option(Ui.t(this, "สลับเวลาและแบตเตอรี่", "Alternate time and battery"), "clock", true);
-    option(Ui.t(this, "นอนตอนกลางคืน", "Night mode"), "night", true);
-    option(Ui.t(this, "ทักทายเมื่อเปิดหน้าจอ", "Screen greeting"), "greet", true);
-    option(Ui.t(this, "เขย่าเปลี่ยนท่า", "Shake to change pose"), "shake", true);
-    option(Ui.t(this, "เตือนแบตเตอรี่ร้อน", "Heat warning"), "heat", true);
-    keys.add("swing");
-    Switch sw = new Switch(this);
-    sw.setText(Ui.t(this, "โคมแกว่งเบา ๆ", "Gentle swing"));
-    sw.setChecked(prefs.getBoolean("swing", false));
-    l.addView(sw);
-    sw.setOnCheckedChangeListener((v, c) -> prefs.edit().putBoolean("swing", c).apply());
     heading(Ui.t(this, "โคมจิ๋วห่วงใย", "Care"));
     option(Ui.t(this, "เปิดระบบห่วงใย", "Enable care"), "care", true);
     slider(tr("พักหน้าจอทุก (นาที)", "Screen break (min)"), "careMinutes", 15, 60, 30);
@@ -699,7 +729,7 @@ public class MainActivity extends Activity {
     time("bedTime", 1320, tr("เวลาเข้านอน", "Bedtime"));
     option(tr("เสียง", "Sound"), "sound", false);
     option(tr("สั่น", "Vibrate"), "vibrate", false);
-    heading(Ui.t(this, "เมนูด่วน", "Quick tools"));
+    heading(Ui.t(this, "เปิดหรือปิดเครื่องมือ", "Enable tools"));
     option(Ui.t(this, "ซ่อนชั่วคราว", "Timed hide"), "menuHide", true);
     option(Ui.t(this, "นาฬิกาจับเวลา", "Stopwatch"), "menuWatch", true);
     option(Ui.t(this, "ปฏิทิน", "Calendar"), "menuCalendar", true);
@@ -714,9 +744,6 @@ public class MainActivity extends Activity {
     button(tr("เลือกแอปโปรด", "Choose favorite"), this::favorite);
     option(tr("ไฟฉาย", "Flashlight"), "menuTorch", true);
     option(tr("โน้ตเสียง", "Voice notes"), "menuVoice", true);
-    button(
-        tr("จัดลำดับใหม่", "Reorder") + " • " + prefs.getString("order", QuickTools.defaults),
-        this::arrange);
     heading(tr("แบตเตอรี่", "Battery"));
     slider(tr("อุณหภูมิเตือน (°C)", "Heat alert (°C)"), "heatTarget", 35, 50, 42);
     option(tr("แสดงเวลาชาร์จ", "Show charging duration"), "duration", true);

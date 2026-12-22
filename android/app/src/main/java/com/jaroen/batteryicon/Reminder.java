@@ -117,6 +117,7 @@ public class Reminder extends BroadcastReceiver {
     if (BatteryService.running
         && BatteryService.tools != null
         && BatteryService.tools.panel == null
+        && BatteryService.tools.wheel == null
         && !c.getSharedPreferences("lantern", 0).getBoolean("focus", false))
       try {
         BatteryService.tools.alert(msg);

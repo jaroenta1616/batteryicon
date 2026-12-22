@@ -17,6 +17,7 @@
   </queries>
   <application android:name=".Vault" android:allowBackup="false" android:label="KomJiw Companion" android:theme="@android:style/Theme.Material.Light.NoActionBar">
     <provider android:name=".ApkProvider" android:authorities="com.jaroen.batteryicon.share" android:grantUriPermissions="true" android:exported="false"/>
+    <activity android:name=".MenuAdmin" android:exported="false"/>
     <activity android:name=".MainActivity" android:exported="true">
       <intent-filter>
         <action android:name="android.intent.action.MAIN"/>

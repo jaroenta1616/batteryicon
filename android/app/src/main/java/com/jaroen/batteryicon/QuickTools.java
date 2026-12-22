@@ -19,7 +19,13 @@ public class QuickTools {
     wm = c.getSystemService(WindowManager.class);
   }
 
+  Wheel wheel;
+
   void close() {
+    if (wheel != null) {
+      wheel.dismiss();
+      wheel = null;
+    }
     if (panel != null) {
       wm.removeView(outer);
       panel = null;
@@ -179,97 +185,82 @@ public class QuickTools {
     return c.getSharedPreferences("lantern", 0);
   }
 
-  void tool(String key) {
-    if (!settings().getBoolean("menu" + key, true)) return;
+  Runnable action(String key) {
+    if (!settings().getBoolean("menu" + key, true)) return null;
     switch (key) {
+      case "All":
+        return this::extras;
+      case "Settings":
+        return () -> launch(new Intent(c, MainActivity.class));
       case "Todo":
-        button(Ui.t(c, "สิ่งที่ต้องทำ", "Tasks"), () -> todo());
-        break;
+        return () -> todo();
       case "Hide":
-        button(
-            Ui.t(c, "ซ่อนชั่วคราว", "Timed hide"),
-            () -> {
-              frame(Ui.t(c, "ซ่อนชั่วคราว", "Timed hide"), false);
-              for (int m : new int[] {15, 30, 60})
-                button(
-                    m + Ui.t(c, " นาที", " min"),
-                    () -> {
-                      close();
-                      c.startForegroundService(
-                          new Intent(c, BatteryService.class)
-                              .setAction("hideTimed")
-                              .putExtra("minutes", m));
-                    });
-            });
-        break;
+        return () -> {
+          frame(Ui.t(c, "ซ่อนชั่วคราว", "Timed hide"), false);
+          for (int m : new int[] {15, 30, 60})
+            button(
+                m + Ui.t(c, " นาที", " min"),
+                () -> {
+                  close();
+                  c.startForegroundService(
+                      new Intent(c, BatteryService.class)
+                          .setAction("hideTimed")
+                          .putExtra("minutes", m));
+                });
+        };
       case "Watch":
-        button(
-            Ui.t(c, "นาฬิกาจับเวลา", "Stopwatch"),
-            () -> {
-              frame(Ui.t(c, "นาฬิกาจับเวลา", "Stopwatch"), false);
-              Chronometer ch = new Chronometer(c);
-              ch.setTextSize(32);
-              panel.addView(ch);
-              button(
-                  Ui.t(c, "เริ่ม", "Start"),
-                  () -> {
-                    ch.setBase(SystemClock.elapsedRealtime());
-                    ch.start();
-                  });
-              button(Ui.t(c, "หยุด", "Stop"), () -> ch.stop());
-              button(
-                  Ui.t(c, "รีเซ็ต", "Reset"),
-                  () -> {
-                    ch.stop();
-                    ch.setBase(SystemClock.elapsedRealtime());
-                  });
-            });
-        break;
+        return () -> {
+          frame(Ui.t(c, "นาฬิกาจับเวลา", "Stopwatch"), false);
+          Chronometer ch = new Chronometer(c);
+          ch.setTextSize(32);
+          panel.addView(ch);
+          button(
+              Ui.t(c, "เริ่ม", "Start"),
+              () -> {
+                ch.setBase(SystemClock.elapsedRealtime());
+                ch.start();
+              });
+          button(Ui.t(c, "หยุด", "Stop"), () -> ch.stop());
+          button(
+              Ui.t(c, "รีเซ็ต", "Reset"),
+              () -> {
+                ch.stop();
+                ch.setBase(SystemClock.elapsedRealtime());
+              });
+        };
       case "Calendar":
-        button(
-            Ui.t(c, "ปฏิทิน", "Calendar"),
-            () ->
-                launch(
-                    new Intent(Intent.ACTION_VIEW, android.provider.CalendarContract.CONTENT_URI)));
-        break;
+        return () ->
+            launch(new Intent(Intent.ACTION_VIEW, android.provider.CalendarContract.CONTENT_URI));
       case "Brightness":
-        button(
-            Ui.t(c, "ปรับความสว่าง", "Brightness"),
-            () -> launch(new Intent(android.provider.Settings.ACTION_DISPLAY_SETTINGS)));
-        break;
+        return () -> launch(new Intent(android.provider.Settings.ACTION_DISPLAY_SETTINGS));
       case "Notes":
-        button(Ui.t(c, "จดโน้ต", "Notes"), () -> note());
-        break;
+        return () -> note();
       case "Calc":
-        button(Ui.t(c, "เครื่องคิดเลข", "Calculator"), () -> calc());
-        break;
+        return () -> calc();
       case "Reminder":
-        button(Ui.t(c, "ตั้งเตือน", "Reminders"), () -> reminderList());
-        break;
+        return () -> reminderList();
       case "Timer":
-        button(Ui.t(c, "นับถอยหลัง", "Countdown"), () -> countdown());
-        break;
+        return () -> countdown();
       case "Opacity":
-        button(Ui.t(c, "ความโปร่งใส", "Opacity"), () -> opacity());
-        break;
+        return () -> opacity();
 
       case "Voice":
-        button(
-            Ui.t(c, "โน้ตเสียง", "Voice note"),
-            () -> launch(new Intent(c, MainActivity.class).setAction("voice")));
-        break;
+        return () -> launch(new Intent(c, MainActivity.class).setAction("voice"));
       case "Favorite":
-        button(
-            Ui.t(c, "แอปโปรด", "Favorite"),
-            () ->
-                launch(
-                    c.getPackageManager()
-                        .getLaunchIntentForPackage(settings().getString("favorite", ""))));
-        break;
+        return () ->
+            launch(
+                c.getPackageManager()
+                    .getLaunchIntentForPackage(settings().getString("favorite", "")));
       case "Torch":
-        button(Ui.t(c, "ไฟฉาย", "Flashlight"), this::torch);
-        break;
+        return this::torch;
+      default:
+        return null;
     }
+  }
+
+  void runTool(String key) {
+    Runnable r = action(key);
+    if (r != null) r.run();
   }
 
   String lit;
@@ -303,7 +294,11 @@ public class QuickTools {
 
   void extras() {
     frame(Ui.t(c, "เครื่องมือทั้งหมด", "All tools"), false);
-    for (String key : ids) tool(key);
+    MenuBook book = new MenuBook(c);
+    for (String key : ids) {
+      Runnable r = action(key);
+      if (r != null) button(book.toolName(key), r);
+    }
   }
 
   void launch(Intent i) {
@@ -316,22 +311,19 @@ public class QuickTools {
   }
 
   void menu() {
-    if (panel != null) {
+    if (panel != null || wheel != null) {
       close();
       return;
     }
-    frame(Ui.t(c, "โคมจิ๋ว • เครื่องมือ", "KomJiw • Tools"), false);
-    int count = 0;
-    for (String k : settings().getString("order", defaults).split(","))
-      if (!k.isEmpty() && count++ < 6) tool(k);
-    button(Ui.t(c, "เครื่องมือเพิ่มเติม", "More tools"), () -> extras());
-    button(
-        Ui.t(c, "ตั้งค่า", "Settings"),
-        () -> {
-          close();
-          c.startActivity(
-              new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-        });
+    wheel = new Wheel(this);
+    wheel.open();
+  }
+
+  void favorite() {
+    Wheel w = new Wheel(this);
+    MenuTree.Entry e = w.book.favorite();
+    if (e == null) menu();
+    else w.execute(e);
   }
 
   org.json.JSONArray notes() {
@@ -390,6 +382,8 @@ public class QuickTools {
           try {
             n.put("title", title.getText().toString());
             n.put("body", body.getText().toString());
+            if (n.optString("uuid").isEmpty())
+              n.put("uuid", java.util.UUID.randomUUID().toString());
             if (idx < 0) a.put(n);
             else a.put(idx, n);
             saveNotes(a);

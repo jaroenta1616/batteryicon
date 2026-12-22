@@ -159,13 +159,14 @@ public class Vault extends Application
       if (k.matches("order|favorite|profile")) {
         if (!(v instanceof String)) throw new IOException(k);
       } else if (k.matches(
-          "theme|size|sleepSize|offset|glow|opacity|badgeOpacity|badgeSize|[mb][xy]|rest|care.*Minutes|mealTime|bedTime|chargeTarget|lowTarget|heatTarget")) {
+          "face|stroke|ringAlpha|theme|size|sleepSize|offset|glow|opacity|badgeOpacity|badgeSize|[mb][xy]|rest|care.*Minutes|mealTime|bedTime|chargeTarget|lowTarget|heatTarget")) {
         if (!(v instanceof Integer) || Math.abs((long) (int) v) > 100000) throw new IOException(k);
       } else if (!(v instanceof Boolean)) throw new IOException(k);
     }
   }
 
   static void validateData(JSONObject data) throws Exception {
+    if (data.has(MenuTree.KEY)) MenuTree.parse(data.getString(MenuTree.KEY));
     for (String k : new String[] {"notes", "todo", "history"})
       if (data.has(k)) new JSONArray(data.getString(k));
     Iterator<String> it = data.keys();

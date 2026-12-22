@@ -9,6 +9,29 @@ import android.view.*;
 
 public class BatteryService extends Service {
   static QuickTools tools;
+  final Runnable singleTap =
+      () -> {
+        if (tools != null) tools.menu();
+      };
+  long lastTap;
+
+  void tapped() {
+    if (!pref().getBoolean("doubleTap", true)) {
+      tools.menu();
+      return;
+    }
+    long now = SystemClock.uptimeMillis();
+    int delay = ViewConfiguration.getDoubleTapTimeout();
+    timer.removeCallbacks(singleTap);
+    if (lastTap > 0 && now - lastTap <= delay) {
+      lastTap = 0;
+      tools.favorite();
+    } else {
+      lastTap = now;
+      timer.postDelayed(singleTap, delay);
+    }
+  }
+
   int screenW, screenH;
   android.hardware.display.DisplayManager dm;
 
@@ -217,6 +240,7 @@ public class BatteryService extends Service {
     wm.updateViewLayout(icon, lp);
     badgeLayout();
     icon.invalidate();
+    syncBadge();
     badge.invalidate();
     if ("chargeTarget".equals(k) || "chargeAlert".equals(k)) chargeWarned = false;
     if ("lowTarget".equals(k) || "lowAlert".equals(k)) lowWarned = false;
@@ -250,7 +274,16 @@ public class BatteryService extends Service {
 
   void badgeLayout() {
     int z = pref().getInt("badgeSize", 60);
-    bp.width = dp(64 * z / 100f);
+    bp.width =
+        dp(
+            (Faces.current(pref()) != Faces.CLASSIC
+                        && (pref().getBoolean("seconds", false)
+                            || pref().getBoolean("twelve", false))
+                    ? 108
+                    : 64)
+                * z
+                / 100f);
+    if (!pref().contains("bx")) bp.x = lp.x + (lp.width - bp.width) / 2;
     bp.height = dp(28 * z / 100f);
     clamp(bp);
     if (badge.isAttachedToWindow()) wm.updateViewLayout(badge, bp);
@@ -291,6 +324,7 @@ public class BatteryService extends Service {
                             ? new java.text.SimpleDateFormat("HH:mm", java.util.Locale.US)
                                 .format(new java.util.Date())
                             : icon.percent + "%";
+            if (Faces.current(pref()) != Faces.CLASSIC) t = Faces.time(pref());
             if (p.measureText(t) > w - 6)
               p.setTextSize(p.getTextSize() * (w - 6) / p.measureText(t));
             c.drawText(t, w / 2, h / 2 - (p.ascent() + p.descent()) / 2, p);
@@ -335,7 +369,8 @@ public class BatteryService extends Service {
   }
 
   void syncBadge() {
-    if (badge != null) badge.setVisibility(icon.getVisibility());
+    if (badge != null)
+      badge.setVisibility(Faces.current(pref()) == Faces.MINI ? View.GONE : icon.getVisibility());
   }
 
   Lantern icon;
@@ -402,7 +437,7 @@ public class BatteryService extends Service {
         public void onReceive(Context c, Intent i) {
           int level = i.getIntExtra(BatteryManager.EXTRA_LEVEL, 0),
               scale = i.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
-          icon.temp = i.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0);
+          icon.temp = i.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Integer.MIN_VALUE);
           icon.percent = scale > 0 ? Math.max(0, Math.min(100, 100 * level / scale)) : 0;
           int s = i.getIntExtra(BatteryManager.EXTRA_STATUS, 0);
           icon.charging =
@@ -465,7 +500,7 @@ public class BatteryService extends Service {
     icon.setOnClickListener(
         v -> {
           try {
-            tools.menu();
+            tapped();
           } catch (Exception e) {
           }
         });
@@ -548,6 +583,9 @@ public class BatteryService extends Service {
       new BroadcastReceiver() {
         public void onReceive(Context c, Intent i) {
           if (Intent.ACTION_SCREEN_OFF.equals(i.getAction())) {
+            timer.removeCallbacks(singleTap);
+            lastTap = 0;
+            if (tools != null && tools.wheel != null) tools.close();
             rest = SystemClock.elapsedRealtime();
             return;
           }
@@ -612,6 +650,7 @@ public class BatteryService extends Service {
       };
 
   public int onStartCommand(Intent i, int flags, int id) {
+    if (tools != null && tools.wheel != null) tools.close();
     if (i != null && "hideTimed".equals(i.getAction()) && icon != null) {
       hidden = true;
       icon.setVisibility(View.GONE);
@@ -754,7 +793,15 @@ public class BatteryService extends Service {
       super.onDraw(c);
       c.save();
       c.scale(getWidth() / 66f, getHeight() / 88f);
-      if (getContext().getSharedPreferences("lantern", 0).getBoolean("swing", false)) {
+      SharedPreferences config = getContext().getSharedPreferences("lantern", 0);
+      int mode = Faces.current(config);
+      if (mode != Faces.CLASSIC) {
+        Faces.ring(c, config, mode, percent, temp, charging);
+        c.translate(33, 34);
+        c.scale(.54f, .54f);
+        c.translate(-33, -44);
+      }
+      if (config.getBoolean("swing", false)) {
         c.translate(0, (float) Math.sin(android.os.SystemClock.uptimeMillis() / 850.0) * 2);
         if (isShown()) postInvalidateDelayed(100);
       }
