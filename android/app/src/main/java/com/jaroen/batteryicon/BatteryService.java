@@ -1,0 +1,10 @@
+package com.jaroen.batteryicon;
+import android.app.*;import android.os.*;import android.content.*;import android.graphics.*;import android.graphics.drawable.GradientDrawable;import android.view.*;import android.widget.*;import android.provider.Settings;
+public class BatteryService extends Service {
+WindowManager wm; TextView icon; boolean registered=false;
+BroadcastReceiver receiver=new BroadcastReceiver(){public void onReceive(Context c,Intent i){int level=i.getIntExtra(BatteryManager.EXTRA_LEVEL,0),scale=i.getIntExtra(BatteryManager.EXTRA_SCALE,100);int p=scale>0?100*level/scale:0;icon.setText((p<=20?"•︵• ":"•ᴗ• ")+p+"%");GradientDrawable bg=new GradientDrawable();bg.setColor(p<=20?0xffa83242:0xff286b51);bg.setCornerRadius(20);icon.setBackground(bg);}};
+public IBinder onBind(Intent i){return null;}
+public void onCreate(){super.onCreate();NotificationManager nm=getSystemService(NotificationManager.class);nm.createNotificationChannel(new NotificationChannel("battery","Battery overlay",NotificationManager.IMPORTANCE_LOW));PendingIntent pi=PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class),PendingIntent.FLAG_IMMUTABLE);startForeground(1,new Notification.Builder(this,"battery").setSmallIcon(android.R.drawable.ic_lock_idle_charging).setContentTitle("Battery Icon").setContentText("Battery overlay active").setContentIntent(pi).build());
+if(!Settings.canDrawOverlays(this)){stopSelf();return;}wm=getSystemService(WindowManager.class);icon=new TextView(this);icon.setTextColor(Color.WHITE);icon.setTextSize(12);icon.setPadding(10,4,10,4);WindowManager.LayoutParams lp=new WindowManager.LayoutParams(-2,-2,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,PixelFormat.TRANSLUCENT);lp.gravity=Gravity.TOP|Gravity.RIGHT;lp.x=8;lp.y=0;try{wm.addView(icon,lp);registerReceiver(receiver,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));registered=true;}catch(Exception e){stopSelf();}}
+public void onDestroy(){if(registered)unregisterReceiver(receiver);if(icon!=null&&icon.isAttachedToWindow())wm.removeView(icon);super.onDestroy();}
+}
