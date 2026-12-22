@@ -8,7 +8,7 @@ Local SAF snapshots are stored in Documents/KomJiw Notes. Android cloud backup i
 
 ## v1.00 shortcuts
 
-Open Setup → Manage wheel & folders. Add up to eight visible top-level entries and nest folders, HTTP(S) links, installed apps, tools and individual notes. Long press the lantern to return to Setup. Full local backups include the shortcut tree. Settings-only exports exclude it.
+Open Setup → Menu setup. Add up to eight visible top-level entries and nest folders, HTTP(S) links, installed apps, tools and individual notes. Long press the lantern to return to Setup. Full local backups include the shortcut tree. Settings-only exports exclude it.
 
 Run the standalone checks from the repository root using a JDK and org.json 20240303 on the class path.
 
