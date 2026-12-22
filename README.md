@@ -17,3 +17,12 @@ src=android/app/src/main/java/com/jaroen/batteryicon
 javac -cp json-20240303.jar -d build/checks "$src/MenuTree.java" "$src/WheelLayout.java" android/checks/MenuChecks.java
 java -ea -cp build/checks:json-20240303.jar com.jaroen.batteryicon.MenuChecks
 ```
+
+## v1.01 ring layout
+
+Ring and Full use a 300° battery arc with a percentage in the lower opening. The clock follows the ring unless detached. Full includes the temperature on the clock. The night scale applies once to the ring and mascot together.
+
+```sh
+javac -d build/checks android/app/src/main/java/com/jaroen/batteryicon/RingLayout.java android/checks/RingChecks.java
+java -ea -cp build/checks com.jaroen.batteryicon.RingChecks
+```
