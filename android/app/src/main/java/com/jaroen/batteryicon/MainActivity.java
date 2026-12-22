@@ -608,6 +608,11 @@ public class MainActivity extends Activity {
     slider(Ui.t(this, "ขนาดป้าย (%)", "Badge size (%)"), "badgeSize", 30, 150, 60);
     option(Ui.t(this, "ล็อกตำแหน่ง", "Lock position"), "lockPos", false);
     option(Ui.t(this, "ให้ป้ายตามตัวโคม", "Move badge with lantern"), "followBadge", true);
+    info(
+        tr(
+            "แบบวงแหวนและครบถ้วนจะวางเวลาใต้โคม ปิด “ให้ป้ายตามตัวโคม” เพื่อลากเวลาไปวางแยก",
+            "Ring and Full place the clock below the lantern. Turn off Move badge with lantern to"
+                + " drag it separately."));
     button(
         Ui.t(this, "คืนตำแหน่งเริ่มต้น", "Reset position"),
         () -> {

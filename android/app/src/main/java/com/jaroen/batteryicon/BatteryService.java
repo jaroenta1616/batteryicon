@@ -37,11 +37,17 @@ public class BatteryService extends Service {
 
   int[] screenSize() {
     if (Build.VERSION.SDK_INT >= 30) {
-      Rect r = wm.getCurrentWindowMetrics().getBounds();
-      return new int[] {r.width(), r.height()};
+      WindowMetrics metrics = wm.getCurrentWindowMetrics();
+      Rect r = metrics.getBounds();
+      Insets bars =
+          metrics
+              .getWindowInsets()
+              .getInsetsIgnoringVisibility(
+                  WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+      return new int[] {r.width() - bars.left - bars.right, r.height() - bars.top - bars.bottom};
     }
     android.util.DisplayMetrics m = new android.util.DisplayMetrics();
-    wm.getDefaultDisplay().getRealMetrics(m);
+    wm.getDefaultDisplay().getMetrics(m);
     return new int[] {m.widthPixels, m.heightPixels};
   }
 
@@ -69,6 +75,10 @@ public class BatteryService extends Service {
     }
     screenW = n[0];
     screenH = n[1];
+    if (ringMode()) {
+      badgeLayout();
+      return;
+    }
     clamp(lp);
     clamp(bp);
     wm.updateViewLayout(icon, lp);
@@ -80,6 +90,7 @@ public class BatteryService extends Service {
         public void run() {
           try {
             rotateLayout();
+            if (ringMode() && ringScale() != lastScale) badgeLayout();
             if (icon != null) {
               badge.setAlpha(pref().getInt("badgeOpacity", 100) / 100f);
             }
@@ -230,14 +241,18 @@ public class BatteryService extends Service {
   void refresh(String k) {
     if (icon == null || !icon.isAttachedToWindow()) return;
     int size = pref().getInt("size", 150);
-    lp.width = dp(66 * size / 100f);
-    lp.height = dp(88 * size / 100f);
+    if (!ringMode()) {
+      lp.width = dp(66 * size / 100f);
+      lp.height = dp(88 * size / 100f);
+    }
     if ("offset".equals(k) || !pref().contains("mx")) lp.x = dp(pref().getInt("offset", 3));
     if (!pref().contains("my")) lp.y = 0;
     if (!pref().contains("bx")) bp.x = lp.x + lp.width / 2 - bp.width / 2;
     if (!pref().contains("by")) bp.y = lp.y + lp.height;
-    clamp(lp);
-    wm.updateViewLayout(icon, lp);
+    if (!ringMode()) {
+      clamp(lp);
+      wm.updateViewLayout(icon, lp);
+    }
     badgeLayout();
     icon.invalidate();
     syncBadge();
@@ -272,17 +287,51 @@ public class BatteryService extends Service {
     p.y = Math.max(0, Math.min(p.y, m[1] - p.height));
   }
 
+  final RingLayout ringLayout = new RingLayout();
+  float lastScale = 1;
+
+  boolean ringMode() {
+    return Faces.current(pref()) != Faces.CLASSIC;
+  }
+
+  float ringScale() {
+    int hour = java.time.LocalTime.now().getHour();
+    boolean night = pref().getBoolean("night", true) && (hour >= 22 || hour < 6);
+    return RingLayout.scale(night, icon.charging, pref().getInt("sleepSize", 65));
+  }
+
+  void layoutRing() {
+    int[] screen = screenSize();
+    int mode = Faces.current(pref());
+    lastScale = ringScale();
+    int diameter = Math.max(dp(24), dp(66 * pref().getInt("size", 150) * lastScale / 100f));
+    boolean mini = mode == Faces.MINI;
+    boolean wide = pref().getBoolean("seconds", false) || pref().getBoolean("twelve", false);
+    int h = mini ? 0 : Math.max(dp(12), dp(28 * pref().getInt("badgeSize", 60) * lastScale / 100f));
+    int w = Math.round(h * ((wide ? 3.85f : 2.45f) + (mode == Faces.FULL ? 2.65f : 0)));
+    boolean dock = pref().getBoolean("followBadge", true);
+    ringLayout.arrange(
+        screen[0], screen[1], diameter, lp.x, lp.y, w, h, bp.x, bp.y, mini ? 0 : dp(2), dock);
+    lp.width = lp.height = ringLayout.side;
+    lp.x = ringLayout.x;
+    lp.y = ringLayout.y;
+    if (!mini) {
+      bp.x = ringLayout.clockX;
+      bp.y = ringLayout.clockY;
+      bp.width = ringLayout.clockW;
+      bp.height = ringLayout.clockH;
+    }
+    if (icon.getParent() != null) wm.updateViewLayout(icon, lp);
+    if (badge.isAttachedToWindow()) wm.updateViewLayout(badge, bp);
+  }
+
   void badgeLayout() {
+    if (ringMode()) {
+      layoutRing();
+      return;
+    }
     int z = pref().getInt("badgeSize", 60);
-    bp.width =
-        dp(
-            (Faces.current(pref()) != Faces.CLASSIC
-                        && (pref().getBoolean("seconds", false)
-                            || pref().getBoolean("twelve", false))
-                    ? 108
-                    : 64)
-                * z
-                / 100f);
+    bp.width = dp(64 * z / 100f);
     if (!pref().contains("bx")) bp.x = lp.x + (lp.width - bp.width) / 2;
     bp.height = dp(28 * z / 100f);
     clamp(bp);
@@ -324,7 +373,7 @@ public class BatteryService extends Service {
                             ? new java.text.SimpleDateFormat("HH:mm", java.util.Locale.US)
                                 .format(new java.util.Date())
                             : icon.percent + "%";
-            if (Faces.current(pref()) != Faces.CLASSIC) t = Faces.time(pref());
+            if (ringMode()) t = Faces.badgeText(pref(), Faces.current(pref()), icon.temp);
             if (p.measureText(t) > w - 6)
               p.setTextSize(p.getTextSize() * (w - 6) / p.measureText(t));
             c.drawText(t, w / 2, h / 2 - (p.ascent() + p.descent()) / 2, p);
@@ -356,11 +405,16 @@ public class BatteryService extends Service {
               oy = bp.y;
               return true;
             }
-            if (e.getAction() == 2 && !pref().getBoolean("lockPos", false)) {
+            if (e.getAction() == 2
+                && !pref().getBoolean("lockPos", false)
+                && (!ringMode() || !pref().getBoolean("followBadge", true))) {
               bp.x = ox - (int) (e.getRawX() - x);
               bp.y = oy + (int) (e.getRawY() - y);
-              clamp(bp);
-              wm.updateViewLayout(badge, bp);
+              if (ringMode()) layoutRing();
+              else {
+                clamp(bp);
+                wm.updateViewLayout(badge, bp);
+              }
             }
             if (e.getAction() == 1) savePos();
             return true;
@@ -544,6 +598,10 @@ public class BatteryService extends Service {
                     int oldX = lp.x, oldY = lp.y;
                     lp.x = ox - (int) (e.getRawX() - x);
                     lp.y = oy + (int) (e.getRawY() - y);
+                    if (ringMode()) {
+                      layoutRing();
+                      return true;
+                    }
                     clamp(lp);
                     wm.updateViewLayout(icon, lp);
                     if (pref().getBoolean("followBadge", true)) {
@@ -690,7 +748,7 @@ public class BatteryService extends Service {
       }
       badgeLayout();
       clamp(lp);
-      if (icon.isAttachedToWindow()) wm.updateViewLayout(icon, lp);
+      if (icon.getParent() != null) wm.updateViewLayout(icon, lp);
       notifyState();
     }
     return START_STICKY;
@@ -765,6 +823,7 @@ public class BatteryService extends Service {
     boolean charging = false;
     Paint p = new Paint(3);
     Bitmap[] images = Mascot.load();
+    final RectF[] frames = new RectF[5];
     boolean alert = false;
 
     Lantern(Context c) {
@@ -773,6 +832,7 @@ public class BatteryService extends Service {
         Bitmap b =
             BitmapFactory.decodeFile(new java.io.File(c.getFilesDir(), i + ".png").getPath());
         if (b != null) images[i] = b;
+        if (images[i] != null) frames[i] = Faces.mascot(images[i]);
       }
     }
 
@@ -792,17 +852,14 @@ public class BatteryService extends Service {
     protected void onDraw(Canvas c) {
       super.onDraw(c);
       c.save();
-      c.scale(getWidth() / 66f, getHeight() / 88f);
+
       SharedPreferences config = getContext().getSharedPreferences("lantern", 0);
       int mode = Faces.current(config);
-      if (mode != Faces.CLASSIC) {
-        Faces.ring(c, config, mode, percent, temp, charging);
-        c.translate(33, 34);
-        c.scale(.54f, .54f);
-        c.translate(-33, -44);
-      }
+      boolean ring = mode != Faces.CLASSIC;
+      c.scale(getWidth() / 66f, getHeight() / (ring ? 66f : 88f));
+      if (ring) Faces.ring(c, config, mode, percent, charging);
       if (config.getBoolean("swing", false)) {
-        c.translate(0, (float) Math.sin(android.os.SystemClock.uptimeMillis() / 850.0) * 2);
+        c.translate(0, (float) Math.sin(SystemClock.uptimeMillis() / 850.0) * (ring ? 1 : 2));
         if (isShown()) postInvalidateDelayed(100);
       }
       int hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
@@ -819,6 +876,12 @@ public class BatteryService extends Service {
                       : night ? 3 : percent >= 80 ? 0 : percent >= 50 ? 1 : percent >= 20 ? 2 : 3;
       Bitmap b = images[index];
       if (charging) {
+        c.save();
+        if (ring) {
+          c.translate(33, 31);
+          c.scale(.76f, .76f);
+          c.translate(-33, -44);
+        }
         int strength = getContext().getSharedPreferences("lantern", 0).getInt("glow", 80);
         int alpha =
             (int) (strength * 2.55 * (.8 + .2 * Math.sin(SystemClock.uptimeMillis() / 500.0)));
@@ -835,11 +898,12 @@ public class BatteryService extends Service {
                 Shader.TileMode.CLAMP));
         c.drawCircle(33, 44, 33, p);
         p.setShader(null);
+        c.restore();
         if (isShown()) postInvalidateDelayed(100);
       }
       if (b != null) {
         float w = charging ? 48 : 62, h = charging ? 64 : 78;
-        if (night && !charging && !alert && pose < 0) {
+        if (!ring && night && !charging && !alert && pose < 0) {
           float z = getContext().getSharedPreferences("lantern", 0).getInt("sleepSize", 65) / 100f;
           w *= z;
           h *= z;
@@ -855,7 +919,8 @@ public class BatteryService extends Service {
                 Color.rgb((int) (255 * light), (int) (255 * light), (int) (255 * light)), 0));
         p.setAlpha(
             getContext().getSharedPreferences("lantern", 0).getInt("opacity", 100) * 255 / 100);
-        c.drawBitmap(b, null, new RectF(33 - w / 2, 9, 33 + w / 2, 9 + h), p);
+        c.drawBitmap(
+            b, null, ring ? frames[index] : new RectF(33 - w / 2, 9, 33 + w / 2, 9 + h), p);
         p.setColorFilter(null);
       }
       if (isShown()) postInvalidateDelayed(1000);
